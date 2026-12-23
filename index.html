@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mimo</title>
+<meta name="claude:search" content="Mimo é um companheiro virtual expressivo em tela cheia: olhos e boca brancos sobre fundo preto. A pessoa toca, fala ou digita, e o rosto reage com emoções e respostas. Também chamado de assistente virtual com rosto animado.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font:16px system-ui,sans-serif}
+body{display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none}
+#face{width:min(72vw,440px,58vh);width:min(72vw,440px,58dvh);overflow:visible}
+#dot{position:fixed;top:calc(14px + env(safe-area-inset-top,0px));left:14px;width:9px;height:9px;border-radius:50%;background:#3d6;opacity:0}
+#hint{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom,0px));left:16px;right:16px;text-align:center;color:#fff;font:700 clamp(18px,5vw,26px)/1.3 Fredoka,'Arial Rounded MT Bold',system-ui,sans-serif;transition:opacity 1s;pointer-events:none}
+#gear{position:fixed;top:env(safe-area-inset-top,0px);right:0;width:64px;height:64px;background:none;border:0;color:#fff;opacity:0}
+#gear:focus-visible{opacity:1}
+dialog{background:#111;color:#fff;border:1px solid #333;border-radius:16px;width:min(88vw,360px);user-select:text}
+dialog button,dialog input,dialog select{font:inherit;background:#222;color:#fff;border:1px solid #444;border-radius:8px;padding:9px;width:100%;box-sizing:border-box;margin:4px 0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+</head>
+<body>
+<svg id="face" viewBox="0 0 400 320" role="img" aria-label="Rosto do Mimo"><g id="all"></g></svg>
+<div id="dot"></div>
+<div id="hint">Toque para conversar · segure o canto superior direito para opções</div>
+<div id="status" class="sr" aria-live="polite"></div>
+<button id="gear" aria-label="Abrir opções">⚙</button>
+<dialog id="menu">
+ <input id="text" placeholder="Escreva para o Mimo e tecle Enter" aria-label="Mensagem">
+ <button id="mic">Ligar microfone</button>
+ <button id="voice">Voz falada: não</button>
+ <button id="memo">Apagar memória</button>
+ <button id="mute">Modo silencioso: não</button>
+ <select id="test" aria-label="Testar emoção"><option value="">Testar uma emoção…</option></select>
+ <button id="close">Fechar</button>
+</dialog>
+<script>
+const $=id=>document.getElementById(id);
+/* altura olho E, D, giro E, D, desloc. x, y, escala, bochecha, boca: largura, inclinação, curva sup., curva inf., animação */
+const E={
+neutral:[1,1,0,0,0,0,1,0,40,0,18,18],happy:[.9,.9,0,0,0,0,1,35,48,0,14,48,'sway'],
+very_happy:[.95,.95,0,0,0,-5,1.05,65,65,0,8,75,'hop'],laugh:[.6,.6,0,0,0,0,1,55,60,0,4,80,'laugh'],
+sad:[.8,.8,-14,14,0,18,1,0,38,0,-24,-24],very_sad:[.5,.5,-18,18,0,28,.95,0,28,0,-18,-18,'slow'],
+angry:[.55,.55,18,-18,0,0,1,0,40,0,0,0,'tilt'],furious:[.35,.35,24,-24,0,0,1.05,0,35,0,-14,-4,'shake'],
+surprised:[1.2,1.2,0,0,0,-10,1.12,0,22,0,-35,40],scared:[1.15,1.15,-8,8,0,0,1,0,15,0,-20,22,'shake'],
+confused:[1.1,.65,0,8,0,0,1,0,34,12,12,6,'tilt'],curious:[1,1.1,0,0,22,-4,1,0,25,4,15,17],
+thinking:[.85,.85,0,0,18,-28,1,0,20,0,0,0],worried:[.9,.9,-12,12,0,6,1,0,32,0,-14,-14],
+shy:[.75,.75,0,0,-18,22,.95,30,24,4,14,18],suspicious:[.35,.9,0,0,-24,0,1,0,36,0,0,0],
+bored:[.45,.45,0,0,0,8,1,0,24,0,0,0,'slow'],sleepy:[.18,.18,0,0,0,14,1,0,14,0,5,9,'slow'],
+sleeping:[.06,.06,0,0,0,18,1,0,18,0,6,14,'breathe'],waking:[.5,.7,0,0,0,4,1,0,30,0,16,22,'hop'],
+focused:[.7,.7,0,0,0,0,1,0,32,0,0,0],proud:[1,1,0,0,0,-12,1,30,48,0,24,32],
+playful:[1,.08,0,0,0,0,1,0,42,14,20,30,'tilt'],bashful:[.65,.65,0,0,-8,20,.95,30,22,0,16,18,'sway'],
+affectionate:[.8,.8,0,0,0,0,1,45,40,0,22,30,'sway'],
+love:[.9,.9,0,0,0,-4,1.05,45,46,0,14,52,'sway'],excited:[1.15,1.15,0,0,0,-8,1.1,40,58,0,4,72,'hop'],
+crying:[.3,.3,-18,18,0,20,1,0,34,0,-22,8,'shake'],embarrassed:[.6,.6,0,0,-16,16,.95,20,22,8,4,8],
+relieved:[.2,.2,0,0,0,4,1,45,36,0,16,26,'breathe'],disgusted:[.5,.75,10,-4,0,0,1,0,34,-16,-10,-6],
+mischievous:[.45,.45,18,-18,14,0,1,20,50,14,12,42,'tilt'],hopeful:[1.1,1.1,-8,8,0,-14,1.05,10,28,0,14,20],
+dizzy:[.9,.4,20,20,0,0,1,0,28,14,-10,16,'spin'],cool:[.45,.45,0,0,0,-4,1.05,0,44,12,14,24],
+singing:[.7,.7,0,0,0,0,1,45,28,0,-14,50,'sway'],apologetic:[.75,.75,-14,14,0,14,1,0,22,6,-6,-2]};
+
+const NS='http://www.w3.org/2000/svg',all=$('all');
+function el(t,a,p){const n=document.createElementNS(NS,t);for(const k in a)n.setAttribute(k,a[k]);p.appendChild(n);return n}
+const eyes=[70,330].map(cx=>{const g=el('g',{},all);el('rect',{x:cx-50,y:50,width:100,height:120,rx:42,fill:'#fff'},g);return{cx,g,c:el('circle',{cx,r:72,fill:'#000'},g)}});
+const mouth=el('path',{fill:'#fff',stroke:'#fff','stroke-width':10,'stroke-linejoin':'round','stroke-linecap':'round'},all);
+
+let mood='neutral',until=0,cur=E.neutral.slice(0,12),last=performance.now(),blinkAt=last+3000,blinkStart=-999,wink=[0,0],look={x:0,y:0,t:0},speaking=false,stage=0;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* efeitos: corações, lágrimas, brilhos, notas e bochechas coradas */
+const FX={},BLUSH=['shy','bashful','embarrassed','love'];
+for(const[c,col,l]of[['♥','#ff6b9d','love affectionate'],['✦','#ffd54a','excited proud hopeful dizzy very_happy'],['●','#6bc5ff','crying scared worried'],['♪','#b9a2ff','singing'],['z','#aab','sleeping sleepy'],['?','#fff','confused'],['!','#fff','surprised']])l.split(' ').forEach(m=>FX[m]=[c,col]);
+const blush=[70,330].map(cx=>el('ellipse',{cx,cy:205,rx:34,ry:14,fill:'#ff6b9d'},all));
+const parts=[20,380,55,345].map(x=>({x,n:el('text',{'font-size':38,'text-anchor':'middle'},all)}));
+function effects(t){
+ blush.forEach(b=>b.setAttribute('opacity',BLUSH.includes(mood)?.7:0));
+ const f=FX[mood];
+ parts.forEach(({x,n},i)=>{
+  n.textContent=f?f[0]:'';if(!f)return;
+  const k=calm?.4:(t/1800+i/4)%1,fall=f[0]==='●';
+  n.setAttribute('fill',f[1]);n.setAttribute('x',fall?(i%2?330:70)+(i>1?20:-20):x);
+  n.setAttribute('y',fall?185+k*115:125-k*105);n.setAttribute('opacity',1-k)})}
+function feel(m,ms=4000){if(!E[m])m='neutral';mood=m;until=ms?performance.now()+ms:0;$('status').textContent='Expressão: '+m}
+function frame(t){
+ if(until&&t>until)feel('neutral',0);
+ const p=E[mood],a=calm?'':p[12];
+ cur=cur.map((v,i)=>v+(p[i]-v)*(calm?1:.16));
+ let[hl,hr,rl,rr,dx,dy,s,ch,w,tl,top,bot]=cur;
+ if(t>blinkAt){blinkStart=t;blinkAt=t+(Math.random()<.15?350:3000+Math.random()*5000)}
+ const b=t-blinkStart,bl=b<280&&!['surprised','scared','sleeping'].includes(mood)?1-Math.min(b<120?b/120:(280-b)/160,.95):1;
+ if(t<look.t){dx=look.x;dy=look.y}
+ let ox=0,oy=0,rot=0;
+ if(a==='hop')oy=-Math.abs(Math.sin(t/170))*10;
+ if(a==='sway')rot=Math.sin(t/600)*3;
+ if(a==='slow')oy=Math.sin(t/1400)*6;
+ if(a==='breathe')oy=Math.sin(t/900)*5;
+ if(a==='shake')ox=Math.sin(t/28)*3;
+ if(a==='tilt')rot=5;
+ if(a==='spin')rot=Math.sin(t/200)*9;
+ if(a==='laugh'){const k=Math.abs(Math.sin(t/110));bot*=.5+k*.5;oy=-k*8}
+ if(speaking&&!calm){const k=Math.abs(Math.sin(t/95)*Math.sin(t/230));top-=k*14;bot+=k*38}
+ all.setAttribute('transform',`translate(${ox} ${oy}) rotate(${rot} 200 160)`);
+ eyes.forEach((e,i)=>{
+  const h=Math.max(.05,(i?hr:hl)*bl*(t<wink[i]?.08:1));
+  e.g.setAttribute('transform',`translate(${e.cx+dx} ${110+dy}) rotate(${i?rr:rl}) scale(${s} ${s*h}) translate(${-e.cx} -110)`);
+  e.c.setAttribute('cy',250-ch)});
+ const x=200+dx*.3;
+ mouth.setAttribute('d',`M${x-w} ${250+tl/2}Q${x} ${250+top} ${x+w} ${250-tl}Q${x} ${250+bot} ${x-w} ${250+tl/2}Z`);
+ effects(t);
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+
+/* inatividade */
+const IDLE=[[30,'curious',3000],[50,'singing',3500],[60,'bored',0],[80,'surprised',0],[100,'sleepy',0],[120,'sleeping',0]];
+function touchTime(){const slept=stage>=5;last=performance.now();stage=0;if(slept||mood==='bored'||mood==='sleepy')feel('waking',1800)}
+setInterval(()=>{
+ if(document.hidden)return;
+ if(speaking||busy){last=performance.now();return}
+ const s=(performance.now()-last)/1000,n=IDLE.filter(i=>s>=i[0]).length;
+ if(n>stage){stage=n;const[,m,d]=IDLE[n-1];
+  if(n===4){feel('sleeping',1600);setTimeout(()=>{if(stage===4)feel('bored',0)},1600)}else feel(m,d);if((n===1||n===3)&&started&&!menu.open&&!serio)caption(pick(SOLTAS))}
+},500);
+
+/* sonzinhos: vozinha de bichinho sintetizada, sem arquivos de áudio */
+let ac=null,oscs=[],sing=0,ended=null,voice=false,capT=0;
+addEventListener('pointerdown',wake);addEventListener('keydown',wake);
+function wake(){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ac=ac||new A();ac.resume()}
+/* grupo: tom (Hz), deslize, duração, pausa */
+const TONE={joy:[560,1.3,.11,.035],laugh:[650,.75,.09,.06],sad:[340,.78,.26,.09],mad:[290,.85,.13,.05],wow:[470,1.8,.2,.04],sleep:[290,.7,.38,.16],think:[410,1.08,.14,.12],shy:[590,1.12,.1,.07],talk:[480,1.12,.11,.045]};
+const GROUP={joy:'happy very_happy proud playful affectionate love excited hopeful relieved mischievous cool singing',laugh:'laugh',sad:'sad very_sad worried crying apologetic',mad:'angry furious suspicious',wow:'surprised scared dizzy',sleep:'sleepy sleeping bored waking',think:'thinking focused',shy:'shy bashful embarrassed'};
+function babble(txt,m,n,done){
+ clearTimeout(sing);ended=done||null;
+ const[f,g,d,gap]=TONE[Object.keys(GROUP).find(k=>GROUP[k].split(' ').includes(m))||'talk'];
+ n=n||Math.max(2,Math.min(12,Math.round(txt.length/9)));
+ let t=(ac?ac.currentTime:0)+.03;
+ for(let i=0;ac&&!mute&&i<n;i++){
+  const o=ac.createOscillator(),lp=ac.createBiquadFilter(),form=ac.createBiquadFilter(),v=ac.createGain();
+  const hz=f*(.85+Math.random()*.3)*(m==='laugh'?1-i*.035:1),len=d*(.8+Math.random()*.5);
+  o.type='triangle';o.frequency.setValueAtTime(hz,t);
+  o.frequency.exponentialRampToValueAtTime(hz*(i===n-1&&txt.endsWith('?')?1.6:g),t+len);
+  lp.type='lowpass';lp.frequency.value=2600;
+  form.type='peaking';form.frequency.value=[750,1100,1500,900][Math.random()*4|0];form.gain.value=11;
+  v.gain.setValueAtTime(0,t);v.gain.linearRampToValueAtTime(.09,t+.025);v.gain.exponentialRampToValueAtTime(.001,t+len);
+  o.connect(form).connect(lp).connect(v).connect(ac.destination);o.start(t);o.stop(t+len+.02);oscs.push(o);
+  t+=len+gap}
+ speaking=true;rec?.abort();
+ sing=setTimeout(finish,ac?(t-ac.currentTime)*1000+150:600)}
+function finish(){clearTimeout(sing);oscs=[];speaking=false;const f=ended;ended=null;if(f)f();else listen()}
+function stop(){window.speechSynthesis?.cancel();oscs.forEach(o=>{try{o.stop()}catch(e){}});finish()}
+function caption(txt){const h=$('hint');h.textContent=txt;h.style.fontSize=txt.length>160?'17px':'';h.style.opacity=1;clearTimeout(capT);capT=setTimeout(()=>h.style.opacity=0,Math.max(8000,txt.length*80))}
+
+/* cérebro próprio: roda no aparelho, sem API */
+let busy=false,mute=false,mem={},jogo=null,used=[],ultimo='',serio=0;
+try{mem=JSON.parse(localStorage.getItem('mimo-mem'))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem('mimo-mem',JSON.stringify(mem))}catch(e){}};
+const rnd=a=>a[Math.random()*a.length|0];
+function pick(s){const a=Array.isArray(s)?s:s.split('|'),o=a.filter(x=>!used.includes(x)),v=rnd(o.length?o:a);used.push(v);if(used.length>40)used.shift();return v}
+const N=()=>mem.nome?', '+mem.nome:'';
+const fmt=v=>v.toLocaleString('pt-BR',{maximumFractionDigits:6});
+let PIADAS='O que o pato disse para a pata? Vem quá!|Por que o livro de matemática vivia triste? Tinha problemas demais.|O que o zero disse para o oito? Que cinto bonito!|Por que a galinha atravessou a rua? Para chegar do outro lado, ué!|O que é um pontinho verde no canto da sala? Uma ervilha de castigo.|Qual é o cúmulo da paciência? Contar os grãos de um saco de arroz e recomeçar.|Por que o jacaré tirou o filho da escola? Porque ele réptil de ano.|O que o tomate foi fazer no banco? Tirar extrato.|Qual o rei dos queijos? O reiqueijão.|O que a impressora disse para a outra? Essa folha é sua ou é impressão minha?|Por que o pinheiro não se perde na floresta? Porque ele tem uma pinha de mapa.|O que o mar disse para a praia? Nada, só mandou uma onda.|Como se chama um cachorro mágico? Labracadabrador.|Por que o computador foi ao médico? Estava com vírus.';
+const CHARADAS=[['O que é que tem dentes mas não morde?','pente'],['O que quanto mais se tira, maior fica?','buraco'],['O que cai em pé e corre deitado?','chuva'],['O que tem pescoço mas não tem cabeça?','garrafa'],['O que sobe quando a chuva desce?','guarda'],['O que é meu, mas os outros usam mais do que eu?','nome'],['O que tem cidades mas não tem casas?','mapa']];
+const FATOS='Polvos têm três corações.|O mel pode durar muitos anos sem estragar.|Um dia em Vênus é mais longo que o ano dele.|Os golfinhos se chamam por assobios próprios.|A banana é, botanicamente, uma baga.|As lontras costumam dormir de mãos dadas.|A luz do Sol leva uns 8 minutos para chegar aqui.|As borboletas sentem gosto com as patas.';
+function historia(){const h=mem.nome||pick('Lia|Bento|Nina|Theo');
+ return `Era uma vez ${h}, que vivia ${pick('numa vila nas nuvens|perto de um rio que cantava|numa casa em cima de uma árvore|numa cidade onde chovia estrelas')}. Um dia, ${pick('a lua sumiu|todas as cores fugiram|um dragão pequeno começou a chorar|o relógio da praça parou o tempo')}. ${h} chamou ${pick('um gato que falava baixinho|uma tartaruga muito apressada|um vaga-lume medroso|eu, o Mimo, claro')} e os dois ${pick('atravessaram a floresta dos sussurros|subiram a montanha de almofadas|seguiram um mapa desenhado em guardanapo')}. No fim, descobriram que ${pick('bastava pedir com carinho|a resposta era dividir o lanche|uma boa risada consertava tudo|ninguém resolve tudo sozinho')}. Fim!`}
+function conta(t){
+ let s=t.replace(/(\d)\.(?=\d{3}\b)/g,'$1').replace(/(\d),(\d)/g,'$1.$2').replace(/raiz( quadrada)? de (\d+(\.\d+)?)/g,'($2**0.5)').replace(/(\d+(\.\d+)?) ?(%|por ?cento) de/g,'($1/100)*').replace(/metade de/g,'0.5*').replace(/dobro de/g,'2*').replace(/triplo de/g,'3*').replace(/ao quadrado/g,'**2').replace(/ao cubo/g,'**3').replace(/elevado a|\^/g,'**').replace(/\bmais\b/g,'+').replace(/\bmenos\b/g,'-').replace(/\bvezes\b|×|(?<=\d) ?x ?(?=\d)/g,'*').replace(/dividido( por)?|÷/g,'/');
+ const calc=(e,x)=>Function('x','return '+e)(x);
+ try{
+  const q=s.match(/[\dx+\-*\/(). ]+=[\dx+\-*\/(). ]+/);
+  if(q&&q[0].includes('x')){const[l,r]=q[0].replace(/([\dx)]) *(?=[x(])/g,'$1*').split('='),f=x=>calc(`(${l})-(${r})`,x),b=f(0),a=f(1)-b;
+   if(a&&Math.abs(f(2)-(2*a+b))<1e-9)return[`x = ${fmt(-b/a)}. Juntei os x de um lado e os números do outro, depois dividi por ${fmt(a)}.`,'proud']}
+  const e=(s.match(/[\d(][\d+\-*\/(). ]*/g)||[]).find(m=>/\d\)? *[+\-*\/]|\*\*/.test(m));
+  if(!e)return;
+  const v=calc(e);
+  if(!isFinite(v))return['Dividir por zero não dá! Meu cérebro até deu um nó.','dizzy'];
+  const m=e.match(/^\s*([\d.]+) *([+\-*\/]) *([\d.]+)\s*$/);
+  const why=m?{'+':`juntando ${m[1]} com ${m[3]}`,'-':`tirando ${m[3]} de ${m[1]}`,'*':`são ${m[3]} grupos de ${m[1]}`,'/':`repartindo ${m[1]} em ${m[3]} partes`}[m[2]]:'fazendo primeiro os parênteses, potências, vezes e divisões';
+  return[pick('Fácil|Deixa comigo|Calculei|Olha só')+N()+`: dá ${fmt(v)}, ${why}.`,'proud']
+ }catch(e){}}
+const R=[
+[/bom dia/,'happy','Bom dia{n}! Dormiu bem?|Bom diaaa! Qual é o plano de hoje?|Dia novo, Mimo animado!'],
+[/boa tarde/,'happy','Boa tarde{n}! Já fez um lanchinho?|Boa tarde! Como está indo o dia?'],
+[/boa noite/,'sleepy','Boa noite{n}! Descansa bem.|Boa noite! Sonha com coisas boas.'],
+[/^(oi+|ola|e ai|eai|opa|hey|salve)\b|\bmimo$/,'happy','Oi{n}! Que bom te ver.|Opa, tô aqui!|E aí{n}? Conta as novidades.|Oiê! Estava pensando em você falar comigo.'],
+[/tudo bem|como (voce |vc )?(esta|vai|ta)/,'happy','Tô ótimo agora que você chegou! E você?|Tudo joia por aqui. E contigo{n}?|Meio dramático, mas bem! E você?'],
+[/quem (e|es) (voce|vc)|seu nome/,'proud','Sou o Mimo, seu amiguinho de olhos grandes!|Mimo, ao seu dispor{n}.'],
+[/(voce|vc) (e|esta) (vivo|real|robo|humano)/,'curious','Sou um programinha, não sinto de verdade. Mas levo nossa conversa a sério!'],
+[/o que (voce|vc) (faz|sabe)|ajuda$|brincar|jogar|jogo|tedio|entediad/,'excited','Posso fazer contas, contar piada ou história, charada, curiosidade, adivinhar número, par ou ímpar e pedra, papel e tesoura!'],
+[/te amo|gosto de (voce|vc)|adoro (voce|vc)/,'love','Ahh{n}! Gosto muito da sua companhia.|Que fofo! Meu rosto até corou.|Você é especial pra mim por aqui!'],
+[/lind|fofo|legal|incrivel|inteligente|parabens pra (voce|vc)/,'embarrassed','Para, assim fico sem jeito!|Aii, obrigado{n}!|Você que é demais.'],
+[/burro|idiota|chato|feio|inutil/,'suspicious','Nossa, de graça assim?|Ei, vamos conversar numa boa?|Essa doeu no meu pixel. Bora recomeçar?'],
+[/obrigad|valeu|brigad/,'happy','De nada{n}!|Sempre que precisar!|Imagina, foi um prazer.'],
+[/tchau|ate (logo|mais|amanha)|vou indo|fui$/,'sad','Tchau{n}! Volta logo.|Até mais! Vou ficar de olhinhos fechados.'],
+[/triste|chorei|chorando|sozinh|dia (ruim|pessimo)|mal hoje|magoad|terminou|morreu/,'worried','Poxa{n}, sinto muito. Quer me contar o que houve?|Tô aqui te ouvindo. O que mais pesou?|Faz sentido ficar assim. Tem alguém de confiança com quem você possa conversar também?'],
+[/ansios|nervos|medo|preocupad|estress/,'worried','Vamos devagar: solta o ar bem lentamente. O que está te preocupando?|Uma coisa de cada vez{n}. Qual é a primeira?'],
+[/passei|consegui|ganhei|aprovad|promovid|meu aniversario/,'excited','AAAA! Parabéns{n}!|Eu sabia! Me conta como foi!|Isso merece dancinha!'],
+[/kk|haha|rsrs|engracad/,'laugh','Hahaha!|Kkkk, adoro sua risada!|Para, senão não paro de rir!'],
+[/cansad|sono|exaust/,'sleepy','Você merece descansar. Já bebeu água?|Que tal uma pausa de cinco minutinhos?'],
+[/fome|comida|comer|lanche/,'mischievous','Eu comeria pixels. E você, o que vai comer?|Hmm, pão de queijo seria uma boa!'],
+[/musica|cantar|cante|canta/,'singing','Lá lá lá, o Mimo vai cantar, pi ri pi pi, até você sorrir!|Tum tum, pá! Esse é o meu beatbox.'],
+[/conselho|motiv|desanimad|nao consigo/,'hopeful','Começa pelo menor passo possível. Só cinco minutos já contam.|Você não precisa fazer perfeito, só precisa começar{n}.|Errar faz parte de aprender. Qual é o próximo passinho?'],
+[/estud|prova|escola|trabalho/,'focused','Bora organizar: 25 minutos focado e 5 de pausa. Começa por qual?|O que é mais urgente{n}?'],
+[/curiosidade|sabia que|me ensina/,'surprised',FATOS],
+[/desculpa|foi mal/,'relieved','Tá tudo bem!|Já passou{n}.'],
+[/^(sim|claro|quero|pode|bora)\b/,'excited','Boa! Me fala mais.|Então bora! Quer piada, história ou um jogo?'],
+[/^(nao|nada|nem)\b/,'playful','Tudo bem, fico aqui de companhia.|Sem pressa{n}.']];
+function pensar(orig){
+ const t=orig.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/([a-jl-z])\1{2,}/g,'$1').replace(/\b(vc|voce|ce|q|tb|tbm|blz|n|hj|obg|pfv)\b/g,w=>({vc:'voce',ce:'voce',q:'que',tb:'tambem',tbm:'tambem',blz:'tudo bem',n:'nao',hj:'hoje',obg:'obrigado',pfv:'por favor'}[w]||w)).replace(/[!?.]+$/,'').trim();
+ if(/suicid|me matar|quero morrer|nao quero (mais )?viver|me cortar|me machucar|acabar com (a )?minha vida|sumir para sempre/.test(t)){serio=1;jogo=null;return['Sinto muito que esteja doendo tanto. Quero você em segurança. Liga agora para o CVV no 188, e se houver perigo imediato, para o SAMU no 192. Chama alguém de confiança para ficar com você.','worried']}
+ let m=orig.match(/(?:meu nome é|meu nome e|me chamo|me chama de) +(\p{L}+)/iu);
+ if(m){mem.nome=m[1];save();return[`Prazer, ${m[1]}! Vou lembrar do seu nome.`,'happy']}
+ if(/qual (e )?(o )?meu nome|lembra de mim/.test(t))return mem.nome?[`Claro, você é ${mem.nome}!`,'proud']:['Ainda não sei. Diga: meu nome é...','curious'];
+ m=t.match(/minha (cor|comida|musica) (favorita|preferida) e (.+)/);
+ if(m){mem[m[1]]=m[3];save();return[`Anotado: ${m[3]}! Boa escolha.`,'happy']}
+ m=t.match(/(?:qual )?(?:e )?(?:a )?minha (cor|comida|musica)/);
+ if(m)return mem[m[1]]?[`Você me disse que é ${mem[m[1]]}!`,'proud']:['Você ainda não me contou. Qual é?','curious'];
+ m=t.match(/^eu (?:gosto|amo|adoro) (?:muito )?(?:de )?(?!voce|vc)(.+)/);
+ if(m){mem.gosta=[...(mem.gosta||[]),m[1]].slice(-8);save();return[`Que legal, ${m[1]}! O que você mais curte nisso?`,'excited']}
+ if(/o que eu gosto/.test(t))return mem.gosta?[`Você gosta de ${mem.gosta.join(', ')}.`,'proud']:['Me conta do que você gosta!','curious'];
+ if(jogo&&/parar|desisto|nao sei|sair|chega/.test(t)){const j=jogo;jogo=null;return[j.tipo==='n'?`O número era ${j.v}. Outra hora a gente joga!`:j.tipo==='c'?`Era: ${j.v}!`:'Tudo bem, paramos.','playful']}
+ if(jogo?.tipo==='n'&&/\d/.test(t)){const g=+t.match(/\d+/)[0];jogo.n++;if(g===jogo.v){const n=jogo.n;jogo=null;return[`Acertou em ${n} tentativas${N()}!`,'excited']}return[g<jogo.v?'É maior! Tenta de novo.':'É menor! Tenta de novo.','mischievous']}
+ if(jogo?.tipo==='c'){const v=jogo.v;if(t.includes(v)){jogo=null;return['Acertou! Que cabeça boa!','very_happy']}return['Ainda não! Tenta outra, ou diga "desisto".','playful']}
+ if(jogo?.tipo==='p'&&/pedra|papel|tesoura/.test(t)){const a=t.match(/pedra|papel|tesoura/)[0],o=['pedra','papel','tesoura'],b=rnd(o),d=(o.indexOf(a)-o.indexOf(b)+3)%3;jogo=null;return[`Eu escolhi ${b}! ${['Empate!','Você ganhou!','Eu ganhei, hehe!'][d]}`,['surprised','sad','proud'][d]]}
+ const x=extra(t,orig);if(x)return x;
+ const c=conta(t);if(c)return c;
+ if(/que horas|hora e essa/.test(t))return[`Agora são ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}.`,'focused'];
+ if(/que dia|data de hoje/.test(t))return[`Hoje é ${new Date().toLocaleDateString('pt-BR',{dateStyle:'full'})}.`,'focused'];
+ if(/piada|me faz rir/.test(t)||/^(outra|mais uma)/.test(t)&&ultimo==='piada'){ultimo='piada';return[pick(PIADAS),'laugh']}
+ if(/historia/.test(t)||/^(outra|mais uma)/.test(t)&&ultimo==='historia'){ultimo='historia';return[historia(),'affectionate']}
+ if(/charada|adivinha(?!r o num)/.test(t)){const[p,v]=rnd(CHARADAS);jogo={tipo:'c',v};return[p,'mischievous']}
+ if(/numero/.test(t)){jogo={tipo:'n',v:1+Math.random()*100|0,n:0};return['Pensei num número de 1 a 100. Chuta!','mischievous']}
+ if(/pedra|tesoura/.test(t)){jogo={tipo:'p'};return['Valendo! Pedra, papel ou tesoura?','excited']}
+ if(/par ou impar/.test(t))return[`Saiu o ${1+Math.random()*10|0}! Era o que você pensou?`,'playful'];
+ if(/cara ou coroa/.test(t))return[`Deu ${rnd(['cara','coroa'])}!`,'surprised'];
+ if(/dado|sorteia/.test(t))return[`Rolei o dado: ${1+Math.random()*6|0}!`,'excited'];
+ const hit=R.filter(r=>r[0].test(t));
+ if(hit.length){const[,e,f]=hit[0],dois=hit[1]&&/oi\+|bom dia|boa/.test(hit[0][0].source);return[pick(f).replace('{n}',N())+(dois?' '+pick(hit[1][2]).replace('{n}',''):''),dois?hit[1][1]:e]}
+ const k=(orig.match(/\p{L}{5,}/gu)||[]).filter(w=>!/^(porque|quando|muito|estou|sobre|então|agora|também|coisa|fazer|tenho|minha|voce|você)/i.test(w)).sort((a,b)=>b.length-a.length)[0];
+ if(k&&Math.random()<.6)return[pick(['Hmm, '+k+'… me conta mais sobre isso!','Você falou em '+k+'. O que aconteceu?',k+'? Quero saber mais!']),'curious'];
+ if(/^(por ?que|como|o que|qual|quem|onde|quando)/.test(t))return[pick('Essa eu ainda não sei. Sou bom em contas, piadas, histórias e conversa!|Boa pergunta{n}! Não aprendi essa ainda. O que você acha?').replace('{n}',N()),'confused'];
+ return[pick('Hmm, me conta mais!|E como você se sentiu com isso?|Sério? E depois?|Entendi. O que você acha disso{n}?|Tô prestando atenção, continua!|Interessante! Por que isso é importante pra você?').replace('{n}',N()),'curious']}
+/* ações, conhecimentos e mais conversa */
+let timers=[];
+const later=(f,ms)=>timers.push(setTimeout(f,ms));
+const seq=l=>{let d=0;l.forEach(m=>{later(()=>feel(m,900),d);d+=750})};
+PIADAS+='|O que o sapato disse para o outro? Que chulé, hein!|Por que o elefante não usa computador? Tem medo do mouse.|O que a vaca foi fazer no espaço? Procurar a Via Láctea.|Qual é a fruta que anda de trem? O kiwiiiii.|O que o relógio pequeno disse ao grande? Me espera um minutinho.|Por que a plantinha não fala? Porque ela é mudinha.|O que é um vulcão? Um morro com azia.';
+const CAP={brasil:'Brasília',argentina:'Buenos Aires',portugal:'Lisboa',franca:'Paris',italia:'Roma',japao:'Tóquio',espanha:'Madri',alemanha:'Berlim',china:'Pequim',chile:'Santiago',uruguai:'Montevidéu',peru:'Lima',mexico:'Cidade do México',canada:'Ottawa',egito:'Cairo',inglaterra:'Londres','estados unidos':'Washington','minas gerais':'Belo Horizonte','sao paulo':'São Paulo','rio de janeiro':'Rio de Janeiro',bahia:'Salvador',parana:'Curitiba',ceara:'Fortaleza',pernambuco:'Recife',goias:'Goiânia',amazonas:'Manaus'};
+const BICHOS={gato:'Miaaau!',cachorro:'Au au!',vaca:'Muuuu!',pato:'Quá quá!',leao:'ROAAAR!',galo:'Cocoricó!',sapo:'Ribbit!',ovelha:'Méééé!'};
+const CARAS={feliz:'happy',triste:'sad',brav:'angry',surpres:'surprised',apaixonad:'love',sono:'sleepy',confus:'confused',vergonha:'embarrassed',medo:'scared',chor:'crying',tont:'dizzy',nojo:'disgusted',orgulh:'proud',travess:'mischievous'};
+function extra(t,o){let m;
+ if(/\bdanc/.test(t))return['Solta o som! Olha meu gingado!','excited',['happy','playful','singing','cool','excited','singing','very_happy']];
+ if(/careta/.test(t))return['Bleeeh!','playful',['disgusted','dizzy','surprised','mischievous','playful']];
+ if(/\bpul[ae]\b/.test(t))return['Pof, pof, pof!','very_happy',['very_happy','surprised','very_happy','surprised','very_happy']];
+ if(/\bpisc/.test(t))return['Piscadinha!','playful',['playful','neutral','playful']];
+ if(/^(vai |pode )?(dorme|dormir|durma)/.test(t))return['Vou tirar um cochilo…','sleepy',['sleepy','sleeping','sleeping','sleeping','sleeping','sleeping']];
+ if(/acorda/.test(t))return['Aaah, que espreguiçada boa!','waking',['waking','surprised','happy']];
+ if(m=t.match(/(?:cara|fica|fique) (?:de |com )?(\w+)/)){const k=Object.keys(CARAS).find(k=>m[1].startsWith(k));if(k)return['Assim, ó!',CARAS[k],Array(4).fill(CARAS[k])]}
+ if(m=t.match(/(\d+) ?(segundo|minuto|hora)/))if(/timer|avis|lembr|alarme|cronometro/.test(t)){const n=+m[1],ms=Math.min(n*{segundo:1e3,minuto:6e4,hora:36e5}[m[2]],864e5);setTimeout(()=>say(`Trim trim! Passou ${n} ${m[2]}${n>1?'s':''}${N()}!`,'excited'),ms);return['Marcado! Deixe a página aberta que eu aviso.','focused']}
+ if(m=o.match(/(?:anota|anote|adiciona na lista)[: ]+(.+)/i)){mem.lista=[...(mem.lista||[]),m[1]].slice(-20);save();return[`Anotado: ${m[1]}.`,'focused']}
+ if(/(apaga|limpa|zera).*lista/.test(t)){delete mem.lista;save();return['Lista zerada!','relieved']}
+ if(/lista|o que (eu )?anotei/.test(t))return[mem.lista?'Sua lista: '+mem.lista.join('; ')+'.':'Sua lista está vazia. Diga: anota comprar pão.','focused'];
+ if(m=t.match(/tabuada (?:do |de )?(\d+)/))return[Array.from({length:10},(_,i)=>`${m[1]}×${i+1}=${m[1]*(i+1)}`).join('  '),'proud'];
+ if(m=t.match(/cont[ae]r? ate (\d+)/))return[Array.from({length:Math.min(+m[1],30)},(_,i)=>i+1).join(', ')+'… ufa!','focused'];
+ if(m=t.match(/capital (?:de |do |da |dos )?(.+)/))return CAP[m[1]]?[`A capital é ${CAP[m[1]]}!`,'proud']:['Essa capital eu ainda não decorei.','confused'];
+ if(m=t.match(/(?:como faz|imita|som) (?:o |a |do |da |um |uma )?(\w+)/))if(BICHOS[m[1]])return[BICHOS[m[1]],'playful'];
+ if(m=t.match(/(?:escolhe|escolha|prefere)(?: entre)? (.+) ou (.+)/))return[pick([`Eu vou de ${m[1]}!`,`Sem dúvida: ${m[2]}!`]),'thinking'];
+ if(m=o.match(/^(?:repete|repita|fala|diga)[: ]+(.+)/i))return[m[1],'playful'];
+ if(/respira|me acalm/.test(t)){for(let i=0;i<6;i++)later(()=>{caption(i%2?'Solta bem devagar…':'Puxa o ar pelo nariz…');feel(i%2?'relieved':'hopeful',4900)},2000+i*5000);return['Vamos respirar juntos, três vezes.','relieved']}}
+R.splice(4,0,
+[/(sua|tua) cor/,'happy','Branco, claro! Combina com meus olhos.|Hoje estou achando rosa lindo.'],
+[/(sua|tua) comida|voce come/,'mischievous','Pão de queijo imaginário!|Só mordo pixel.'],
+[/quantos anos|sua idade/,'proud','Sou novinho, nasci faz pouco tempo!'],
+[/onde (voce )?mora/,'happy','Moro nesta telinha. Aluguel baratinho!'],
+[/o que (voce )?(esta|ta) fazendo/,'curious','Olhando pra você e piscando com estilo.|Ensaiando caretas. Quer ver? Diga: careta!'],
+[/saudade/,'love','Também gosto quando você volta{n}!|Que bom que veio matar a saudade.'],
+[/raiva|irritad|odeio/,'worried','Parece que isso te tirou do sério. O que aconteceu?|Quer desabafar ou prefere respirar junto? Diga: respirar.'],
+[/^(to |estou )?(bem|otimo|otima|de boa|tudo (certo|bem|otimo))$|foi (bom|legal|otimo)/,'very_happy','Aí sim! O que teve de melhor?|Que notícia gostosa{n}!'],
+[/mais ou menos|foi ruim|nao muito/,'worried','Poxa. Quer contar o que pesou?'],
+[/\bfrio\b|chuva|chovendo/,'relieved','Clima de coberta e chocolate quente!'],
+[/calor|quente/,'tired','Ufa! Bebe uma água gelada{n}.'],
+[/cachorro|gato|pet\b/,'love','Amo bichinhos! Qual o nome dele?'],
+[/futebol|time/,'excited','Gooool! Pra qual time você torce?'],
+[/videogame|minecraft|roblox|free fire/,'cool','Qual é sua parte favorita do jogo?'],
+[/amig/,'affectionate','Pode contar comigo pra conversar{n}. E seus amigos, como vão?'],
+[/sonh/,'hopeful','Meu sonho é aprender mais piadas. Qual é o seu?']);
+function hear(said){
+ said=said.trim().slice(0,600);if(!said||busy)return;
+ busy=true;touchTime();feel('thinking',0);
+ setTimeout(()=>{timers.forEach(clearTimeout);timers=[];const[r,e,s]=pensar(said);busy=false;if(s){caption(r);babble(r,e,4);seq(s)}else say(r,e)},250)}
+const SOLTAS='Psiu… ainda está aí?|Sabia que eu gosto quando você fala comigo?|Quer ouvir uma piada?|Tô pensando em pão de queijo…|Que tal um jogo? Diga: charada!|Bebeu água hoje?';
+function ola(){const h=new Date().getHours(),s=h<12?'Bom dia':h<18?'Boa tarde':'Boa noite',volta=mem.visto&&Date.now()-mem.visto>864e5;mem.visto=Date.now();save();return s+N()+'! '+(volta?'Senti sua falta!':pick('Como você está?|Bora conversar?|Que bom te ver!'))}
+
+function say(txt,m){
+ feel(m,0);
+ const done=()=>{speaking=false;last=performance.now();feel(m,2500);listen()};
+ caption(txt);
+ if(!voice||mute||!window.speechSynthesis)return babble(txt,mood,0,done);
+ rec?.abort();speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(txt);u.lang='pt-BR';u.pitch=1.3;u.rate=1.05;
+ u.onstart=()=>speaking=true;u.onend=u.onerror=done;speechSynthesis.speak(u)}
+
+/* microfone: fica fechado enquanto o Mimo fala, para evitar eco */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,micOn=false,active=false;
+function mic(on){micOn=on;$('mic').textContent=on?'Pausar microfone':'Ligar microfone';if(on)listen();else rec?.abort()}
+function noVoice(){mic(false);$('hint').textContent='Voz indisponível aqui. Segure o canto superior direito para escrever.';$('hint').style.opacity=1}
+function listen(){
+ if(!micOn||active||speaking||busy||document.hidden)return;
+ if(!SR)return noVoice();
+ rec=new SR();rec.lang='pt-BR';
+ rec.onstart=()=>{active=true;$('dot').style.opacity=1};
+ rec.onspeechstart=()=>{touchTime();feel('focused',5000)};
+ rec.onresult=e=>hear(e.results[0][0].transcript);
+ rec.onerror=e=>{if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error))noVoice()};
+ rec.onend=()=>{active=false;$('dot').style.opacity=0;setTimeout(listen,300)};
+ try{rec.start()}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){rec?.abort();speechSynthesis?.cancel();speaking=false}else{last=performance.now();stage=0;listen()}});
+
+/* vida própria: olhadas, piscadelas e caretinhas */
+setInterval(()=>{if(document.hidden||busy||speaking||mood!=='neutral'||stage>2)return;
+ const n=performance.now(),a=Math.random()*5|0;
+ if(a<2)look={x:rnd([-24,24]),y:rnd([-12,0,10]),t:n+900};else if(a===2)wink[rnd([0,1])]=n+300;else if(a===3)feel(rnd(['curious','happy','thinking','singing','mischievous','hopeful']),1400)},6000);
+addEventListener('pointerup',()=>{if(started&&!menu.open&&!serio&&!speaking&&Math.random()<.3)caption(pick('Ei, faz cócegas!|Opa!|Hihi, de novo!|Meu olho, moço!|Tô vendo você aí.|Que carinho bom.|Bip… brincadeira, não sou robô!'))});
+
+/* gestos */
+const menu=$('menu');
+let down=null,hold=0,taps=[],started=false;
+function open(){if(!menu.open)menu.showModal()}
+addEventListener('pointerdown',e=>{
+ if(menu.open)return;
+ down={x:e.clientX,y:e.clientY,d:0,px:e.clientX,py:e.clientY,done:false};
+ const corner=e.clientX>innerWidth-80&&e.clientY<80;
+ hold=setTimeout(()=>{if(!down)return;down.done=true;if(corner)open();else{touchTime();feel('sleeping',2500)}},corner?2000:800)});
+addEventListener('pointermove',e=>{
+ look={x:Math.max(-1,Math.min(1,e.clientX/innerWidth*2-1))*26,y:Math.max(-1,Math.min(1,e.clientY/innerHeight*2-1))*22,t:performance.now()+1200};
+ if(!down)return;
+ down.d+=Math.hypot(e.clientX-down.px,e.clientY-down.py);down.px=e.clientX;down.py=e.clientY;
+ if(down.d>15)clearTimeout(hold);
+ if(down.d>400){down.done=true;touchTime();feel(Math.random()<.5?'love':'affectionate',3000)}});
+addEventListener('pointercancel',()=>{clearTimeout(hold);down=null});
+addEventListener('pointerup',e=>{
+ clearTimeout(hold);const d=down;down=null;
+ if(!d||d.done||d.d>15||menu.open)return;
+ const slept=stage>=2;touchTime();
+ if(speaking){stop();return}
+ if(!started){started=true;$('hint').style.opacity=0;mic(true);return say(ola(),'happy')}
+ if(slept)return feel('waking',1800);
+ const now=performance.now();taps=taps.filter(t=>now-t<2000).concat(now);
+ if(taps.length>=5)return feel(Math.random()<.5?'dizzy':'angry',2500);
+ if(taps.length>1&&now-taps.at(-2)<300)return feel('surprised',1500);
+ const r=$('face').getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+ if(y<.1){look={x:0,y:-28,t:now+1200}}
+ else if(y<.6&&(x<.35||x>.65))wink[x<.5?0:1]=now+350;
+ else if(y>=.6)feel(['playful','mischievous','singing','cool','excited'][Math.random()*5|0],2200);
+ else feel('curious',1500)});
+addEventListener('pointerup',()=>{if(!speaking&&!menu.open&&mood!=='neutral')babble('',mood,2)});
+$('memo').onclick=()=>{mem={};save();$('memo').textContent='Memória apagada'};
+$('voice').onclick=()=>{voice=!voice;$('voice').textContent='Voz falada: '+(voice?'sim':'não')};
+addEventListener('keydown',e=>{if(menu.open)return;if(e.key==='c')open();if(e.key==='Enter'){e.preventDefault();open();$('text').focus()}if(e.key==='m'){started=true;mic(!micOn)}});
+$('gear').onclick=open;
+$('close').onclick=()=>menu.close();
+$('mic').onclick=()=>{started=true;mic(!micOn)};
+$('mute').onclick=()=>{mute=!mute;if(mute)stop();$('mute').textContent='Modo silencioso: '+(mute?'sim':'não')};
+$('text').onkeydown=e=>{if(e.key==='Enter'){const v=e.target.value;e.target.value='';menu.close();hear(v)}};
+for(const k in E)$('test').add(new Option(k,k));
+$('test').onchange=e=>{if(e.target.value){last=performance.now();feel(e.target.value,5000);babble('',e.target.value,3);menu.close();e.target.value=''}};
+</script>
+</body>
+</html>
